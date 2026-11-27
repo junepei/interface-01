@@ -38,16 +38,23 @@ const ALLOW_EXACT = ['anthropic.com', 'claude.ai'];
 const MAX_BODY = 25 * 1024 * 1024;              // 요청 봉투 최대 크기
 const REPLAY_WINDOW_MS = 3 * 60 * 1000;         // local과 동일: 3분
 
-// ---- 접속 토큰 게이트 (step4) ----
+// ---- 접속 토큰 게이트 (step4, 도메인별) ----
 // auth-server 가 로그인 성공 시 발급한 24시간 토큰을, 중계 요청 때 헤더로 함께 받는다.
-// 유효한 토큰일 때만 목적 서버로 중계한다.
-//   CODES_FILE           : auth-server 가 쓰는 "유효 토큰 투영" 파일(해시+만료). 이 프로세스는 읽기만.
-//   REQUIRE_ACCESS_TOKEN : '1' 이면 유효 토큰이 없을 때 거절. 기본 '0' 은 "로그만 남기고 통과" —
-//                          local-proxy 가 토큰을 실어 보내도록 바뀌기 전까지 기존 중계를 끊지 않기 위함.
-//   ACCESS_TOKEN_HEADER  : 토큰을 담는 헤더 이름(기본 x-access-token).
+// "토큰이 필요한 프런트 도메인"으로 들어온 요청만 유효 토큰을 요구한다.
+//   - typingcheck.work 로 들어온 요청 → 토큰 필요
+//   - dev-assist.com 로 들어온 요청   → 토큰 불필요(기존대로 통과)
+// 프런트 도메인은 nginx 가 넘긴 X-Front-Domain(없으면 Host) 헤더로 판별한다.
+//   CODES_FILE             : auth-server 가 쓰는 "유효 토큰 투영" 파일(해시+만료). 읽기만.
+//   TOKEN_REQUIRED_DOMAINS : 토큰을 요구할 프런트 도메인(쉼표구분). 기본 typingcheck.work.
+//   REQUIRE_ACCESS_TOKEN   : '1'=대상 도메인에서 유효 토큰 없으면 거절(ENFORCE). 기본 '0'=로그만 남기고 통과.
+//   ACCESS_TOKEN_HEADER    : 토큰을 담는 헤더 이름(기본 x-access-token).
 const CODES_FILE = process.env.CODES_FILE || '/var/lib/claude-auth/active-codes.json';
-const REQUIRE_ACCESS_TOKEN = process.env.REQUIRE_ACCESS_TOKEN === '1';
+const ENFORCE = process.env.REQUIRE_ACCESS_TOKEN === '1';
+const TOKEN_REQUIRED_DOMAINS = new Set(
+    (process.env.TOKEN_REQUIRED_DOMAINS || 'typingcheck.work')
+        .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const ACCESS_TOKEN_HEADER = (process.env.ACCESS_TOKEN_HEADER || 'x-access-token').toLowerCase();
+const FRONT_DOMAIN_HEADER = 'x-front-domain';
 // ================
 
 // 토큰 표준화 + 해시는 store.js 와 "반드시" 동일해야 한다(대문자화, 공백/하이픈 제거, O→0, I/L→1).
@@ -74,15 +81,21 @@ function checkAccessToken(rawToken) {
     if (!rec || rec.exp <= Date.now()) return null;
     return { email: rec.email, exp: rec.exp };
 }
-// true=통과, false=(게이트 ON에서) 거절. 토큰을 못 찾아도 게이트 OFF면 경고만 남기고 통과.
-function accessGateOk(rawToken, tag) {
+// 요청이 들어온 프런트 도메인(typingcheck.work / dev-assist.com). nginx 가 넘긴 헤더로 판별.
+function frontDomainOf(req) {
+    const h = req.headers[FRONT_DOMAIN_HEADER] || req.headers.host || '';
+    return String(h).split(':')[0].toLowerCase();
+}
+// true=통과, false=거절. 토큰 불필요 도메인(dev-assist)은 조용히 통과.
+function accessGateOk(rawToken, frontDomain, tag) {
+    if (!TOKEN_REQUIRED_DOMAINS.has(frontDomain)) return true; // 토큰 불필요 도메인
     const v = checkAccessToken(rawToken);
     if (v) {
-        if (process.env.VERBOSE === '1') console.log(`[TOKEN OK] ${v.email} — ${tag}`);
+        if (process.env.VERBOSE === '1') console.log(`[TOKEN OK] ${v.email} @${frontDomain} — ${tag}`);
         return true;
     }
-    if (REQUIRE_ACCESS_TOKEN) { console.error(`[TOKEN REJECT] 유효 토큰 없음 — ${tag}`); return false; }
-    console.error(`[TOKEN WARN] 유효 토큰 없음(게이트 OFF, 통과) — ${tag}`);
+    if (ENFORCE) { console.error(`[TOKEN REJECT] 유효 토큰 없음 @${frontDomain} — ${tag}`); return false; }
+    console.error(`[TOKEN WARN] 유효 토큰 없음(ENFORCE=0, 통과) @${frontDomain} — ${tag}`);
     return true;
 }
 
@@ -203,10 +216,10 @@ function handler(req, res) {
         const hostHeader = headers && headers.host;
         if (!hostAllowed(hostHeader)) return reject(res, 403, `host not allowed: ${hostHeader}`);
 
-        // 접속 토큰 게이트: 외부 헤더(x-access-token) 또는 봉투 안 accessToken / 내부 헤더에서 찾는다.
+        // 접속 토큰 게이트(도메인별): 외부 헤더(x-access-token) 또는 봉투 안 accessToken / 내부 헤더에서 찾는다.
         const accessToken = req.headers[ACCESS_TOKEN_HEADER] || payload.accessToken ||
             (headers && headers[ACCESS_TOKEN_HEADER]);
-        if (!accessGateOk(accessToken, `${method} ${hostHeader}${path}`)) {
+        if (!accessGateOk(accessToken, frontDomainOf(req), `${method} ${hostHeader}${path}`)) {
             return reject(res, 401, 'invalid or missing access token');
         }
 
@@ -456,9 +469,9 @@ function handleUpgrade(req, clientSocket, head) {
         return clientSocket.destroy();
     }
 
-    // 접속 토큰 게이트: 외부 헤더(x-access-token) 또는 메타 안 accessToken.
+    // 접속 토큰 게이트(도메인별): 외부 헤더(x-access-token) 또는 메타 안 accessToken.
     const wsToken = req.headers[ACCESS_TOKEN_HEADER] || meta.accessToken;
-    if (!accessGateOk(wsToken, `WS ${host}`)) {
+    if (!accessGateOk(wsToken, frontDomainOf(req), `WS ${host}`)) {
         try { clientSocket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); } catch (_) {}
         return clientSocket.destroy();
     }
@@ -554,6 +567,6 @@ process.on('unhandledRejection', (e) => {
 server.listen(LOCAL_PORT, BIND_ADDR, () => {
     console.log(`[Remote Proxy] HTTP listening on ${BIND_ADDR}:${LOCAL_PORT}`);
     console.log(`[Remote Proxy] 허용 호스트: ${[...ALLOW_EXACT, ...ALLOW_SUFFIX].join(', ')}`);
-    console.log(`[Remote Proxy] 접속 토큰 게이트: ${REQUIRE_ACCESS_TOKEN ? 'ON(유효 토큰 필수)' : 'OFF(로그만, 통과)'}  CODES_FILE=${CODES_FILE}`);
+    console.log(`[Remote Proxy] 접속 토큰 게이트: ENFORCE=${ENFORCE ? 'ON' : 'OFF'}  토큰필요도메인=[${[...TOKEN_REQUIRED_DOMAINS].join(', ')}]  CODES_FILE=${CODES_FILE}`);
     console.log('[Remote Proxy] 앞단에 nginx(TLS) + Cloudflare(오렌지구름)를 두는 전제.');
 });
