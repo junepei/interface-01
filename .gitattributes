@@ -1,0 +1,5 @@
+# 모든 텍스트는 LF 로 저장/체크아웃 (서버는 Linux; 셸·systemd 가 CRLF 를 싫어함)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

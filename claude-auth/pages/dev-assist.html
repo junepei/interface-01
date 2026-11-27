@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevAssist — 로그인</title>
+<meta name="description" content="클래스·메서드 이름 추천과 번역을 돕는 개발자 도구. 로그인하고 접속 토큰을 받으세요.">
+<style>
+  :root {
+    /* 개발자 도구 톤: 딥 슬레이트 + 인디고/바이올렛 액센트 (다크 기본) */
+    --bg: #0b1020;
+    --bg-grad1: #141a33;
+    --bg-grad2: #090d1a;
+    --card: #141a2e;
+    --card-top: #18203a;
+    --ink: #e7ecf6;
+    --muted: #8a94ad;
+    --line: #273050;
+    --field: #0e1426;
+    --field-focus: #111831;
+    --accent: #7c7cf0;
+    --accent2: #a855f7;
+    --accent-press: #6a6ae6;
+    --accent-soft: #1b2040;
+    --danger: #f0776f;
+    --mono: "SFMono-Regular", "JetBrains Mono", Consolas, Menlo, monospace;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 20px 48px rgba(0,0,0,.5);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #eef0f6;
+      --bg-grad1: #f4f5fb;
+      --bg-grad2: #e6e9f4;
+      --card: #ffffff;
+      --card-top: #f7f8fe;
+      --ink: #1a1f36;
+      --muted: #5a6480;
+      --line: #e1e4f0;
+      --field: #f5f6fc;
+      --field-focus: #ffffff;
+      --accent: #5b5be6;
+      --accent2: #9333ea;
+      --accent-press: #4a4ad6;
+      --accent-soft: #ecebfb;
+      --danger: #d4453d;
+      --shadow: 0 1px 2px rgba(26,31,54,.06), 0 14px 36px rgba(26,31,54,.12);
+    }
+  }
+  :root[data-theme="light"] {
+      --bg: #eef0f6; --bg-grad1: #f4f5fb; --bg-grad2: #e6e9f4; --card: #ffffff;
+      --card-top: #f7f8fe; --ink: #1a1f36; --muted: #5a6480; --line: #e1e4f0;
+      --field: #f5f6fc; --field-focus: #ffffff; --accent: #5b5be6; --accent2: #9333ea;
+      --accent-press: #4a4ad6; --accent-soft: #ecebfb; --danger: #d4453d;
+      --shadow: 0 1px 2px rgba(26,31,54,.06), 0 14px 36px rgba(26,31,54,.12);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 540px at 50% -8%, var(--bg-grad1), transparent 62%),
+      linear-gradient(180deg, var(--bg-grad1), var(--bg-grad2));
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 40px 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { width: 100%; max-width: 412px; }
+
+  .brand { text-align: center; margin-bottom: 26px; }
+  .mark {
+    display: inline-flex; align-items: center; gap: 11px;
+    font-family: var(--mono); font-size: 25px; font-weight: 700; letter-spacing: -.5px;
+    color: var(--ink);
+  }
+  .glyph {
+    display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff; font-family: var(--mono); font-size: 19px; font-weight: 700;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .mark .dev { color: var(--ink); }
+  .mark .assist { color: color-mix(in srgb, var(--accent) 75%, var(--ink)); }
+  .tagline { margin-top: 14px; color: var(--muted); font-size: 14px; }
+
+  .card {
+    background: linear-gradient(180deg, var(--card-top), var(--card));
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px 26px 24px;
+    box-shadow: var(--shadow);
+    position: relative; overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    opacity: .8;
+  }
+  .card h1 { margin: 2px 0 4px; font-size: 18px; font-weight: 650; }
+  .card .sub { margin: 0 0 20px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+
+  .field { position: relative; margin-bottom: 13px; }
+  .field label {
+    position: absolute; left: 14px; top: 9px; font-size: 10.5px; font-weight: 600;
+    color: var(--muted); letter-spacing: .4px; text-transform: uppercase; pointer-events: none;
+  }
+  .field input {
+    width: 100%; border: 1.4px solid var(--line); background: var(--field);
+    border-radius: 11px; padding: 24px 14px 9px; font-size: 15px; color: var(--ink);
+    font-family: var(--mono);
+    transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  .field input::placeholder { color: transparent; }
+  .field input:focus {
+    outline: none; border-color: var(--accent); background: var(--field-focus);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+
+  .btn {
+    width: 100%; border: 0; cursor: pointer; margin-top: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff; font-size: 15px; font-weight: 650;
+    border-radius: 11px; padding: 14px; letter-spacing: .2px;
+    transition: filter .15s, transform .05s;
+  }
+  .btn:hover { filter: brightness(1.07); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .55; cursor: default; filter: none; }
+
+  .msg {
+    margin-top: 15px; font-size: 13.5px; line-height: 1.55; border-radius: 11px;
+    padding: 12px 14px; display: none; font-family: var(--mono);
+  }
+  .msg.show { display: block; }
+  .msg.ok { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+  .msg.err { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 32%, transparent); }
+
+  .hint {
+    margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 12.5px; line-height: 1.6; text-align: center;
+  }
+  .hint code { font-family: var(--mono); font-size: 12px; background: var(--field); padding: 1px 6px; border-radius: 6px; color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+
+  footer { text-align: center; margin-top: 22px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="brand">
+      <div class="mark">
+        <span class="glyph">&lt;/&gt;</span>
+        <span><span class="dev">dev</span><span class="assist">·assist</span></span>
+      </div>
+      <div class="tagline">클래스·메서드 이름 추천과 번역</div>
+    </div>
+
+    <section class="card">
+      <h1>로그인</h1>
+      <p class="sub">로그인하면 등록된 이메일로 <b>24시간 접속 토큰</b>를 보내드립니다.</p>
+
+      <form id="loginForm" autocomplete="on" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" inputmode="email" autocomplete="username"
+                 placeholder="email" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password"
+                 placeholder="password" required>
+        </div>
+        <button class="btn" id="submitBtn" type="submit">로그인하고 토큰 받기</button>
+      </form>
+
+      <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+      <div class="hint">
+        받은 토큰을 <code>local-proxy-vultr.js</code> 실행 시 입력하세요.<br>
+        계정 문의는 관리자에게.
+      </div>
+    </section>
+
+    <footer>© <span id="yr"></span> dev-assist · naming &amp; translation</footer>
+  </main>
+
+<script>
+  document.getElementById('yr').textContent = new Date().getFullYear();
+  const form = document.getElementById('loginForm');
+  const btn = document.getElementById('submitBtn');
+  const msg = document.getElementById('msg');
+
+  function showMsg(text, kind) {
+    msg.textContent = text;
+    msg.className = 'msg show ' + kind;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    if (!email || !password) { showMsg('이메일과 비밀번호를 입력하세요.', 'err'); return; }
+
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = '처리 중…';
+    msg.className = 'msg';
+
+    try {
+      const res = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        showMsg(data.message || '토큰을 이메일로 보냈습니다.', 'ok');
+        form.reset();
+      } else {
+        showMsg(data.message || '로그인에 실패했습니다.', 'err');
+      }
+    } catch (err) {
+      showMsg('서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.', 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+[Unit]
+Description=Claude remote proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/remote-proxy
+ExecStart=/usr/bin/node /opt/remote-proxy/remote-proxy.js
+EnvironmentFile=/etc/remote-proxy.env
+Restart=always
+RestartSec=2
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

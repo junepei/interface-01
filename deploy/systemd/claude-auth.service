@@ -1,0 +1,33 @@
+[Unit]
+Description=Claude relay login + 24h token issuer (typingcheck.work / dev-assist.com)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=claudeauth
+Group=claudeauth
+WorkingDirectory=/opt/claude-auth
+ExecStart=/usr/bin/node /opt/claude-auth/auth-server.js
+Restart=always
+RestartSec=2
+
+# 비밀값(SMTP 앱 비밀번호 등)은 git 에 올라가지 않는 /etc/claude-auth.env 에서 읽는다.
+# 파일이 없어도(앞의 '-') 서비스는 뜬다 → 이때는 메일 없이 콘솔(journal) 모드.
+EnvironmentFile=-/etc/claude-auth.env
+
+# 경로/포트/토큰 수명 (비밀 아님)
+Environment=AUTH_BIND_ADDR=127.0.0.1
+Environment=AUTH_PORT=8090
+Environment=AUTH_DB=/var/lib/claude-auth/auth.db
+Environment=CODES_FILE=/var/lib/claude-auth/active-codes.json
+Environment=CODE_TTL_MS=86400000
+
+# 최소 권한
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/claude-auth
+
+[Install]
+WantedBy=multi-user.target

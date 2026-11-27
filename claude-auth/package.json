@@ -1,0 +1,17 @@
+{
+  "name": "claude-relay-auth",
+  "version": "1.1.0",
+  "private": true,
+  "description": "typingcheck.work / dev-assist.com 로그인 + 24시간 접속 토큰 발급(중계 게이트). SQLite 회원 저장소 + 등급.",
+  "main": "auth-server.js",
+  "scripts": {
+    "start": "node auth-server.js",
+    "adduser": "node manage.js adduser",
+    "users": "node manage.js users",
+    "tokens": "node manage.js tokens"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "nodemailer": "^6.9.16"
+  }
+}
