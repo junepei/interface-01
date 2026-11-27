@@ -216,9 +216,10 @@ function handler(req, res) {
         const hostHeader = headers && headers.host;
         if (!hostAllowed(hostHeader)) return reject(res, 403, `host not allowed: ${hostHeader}`);
 
-        // 접속 토큰 게이트(도메인별): 외부 헤더(x-access-token) 또는 봉투 안 accessToken / 내부 헤더에서 찾는다.
-        const accessToken = req.headers[ACCESS_TOKEN_HEADER] || payload.accessToken ||
-            (headers && headers[ACCESS_TOKEN_HEADER]);
+        // 접속 토큰 게이트(도메인별): 봉투 안 authCode(local-proxy가 쓰는 필드) 우선,
+        // 그 외 외부 헤더(x-access-token)나 accessToken 도 허용.
+        const accessToken = payload.authCode || req.headers[ACCESS_TOKEN_HEADER] ||
+            payload.accessToken || (headers && headers[ACCESS_TOKEN_HEADER]);
         if (!accessGateOk(accessToken, frontDomainOf(req), `${method} ${hostHeader}${path}`)) {
             return reject(res, 401, 'invalid or missing access token');
         }
@@ -469,8 +470,8 @@ function handleUpgrade(req, clientSocket, head) {
         return clientSocket.destroy();
     }
 
-    // 접속 토큰 게이트(도메인별): 외부 헤더(x-access-token) 또는 메타 안 accessToken.
-    const wsToken = req.headers[ACCESS_TOKEN_HEADER] || meta.accessToken;
+    // 접속 토큰 게이트(도메인별): 메타 안 authCode(local-proxy가 쓰는 필드) 우선, 외부 헤더도 허용.
+    const wsToken = meta.authCode || req.headers[ACCESS_TOKEN_HEADER] || meta.accessToken;
     if (!accessGateOk(wsToken, frontDomainOf(req), `WS ${host}`)) {
         try { clientSocket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); } catch (_) {}
         return clientSocket.destroy();

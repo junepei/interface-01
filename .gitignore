@@ -12,6 +12,13 @@ active-codes.json
 *.key
 *.pem
 
+# local/ 런처 옆 시크릿·원본(저장소엔 런처만)
+local-proxy-vultr.js
+access-token.txt
+proxy-secret.txt
+proxy-cert.pem
+proxy-key.pem
+
 # 로그/임시
 *.log
 .DS_Store
